@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.env
+.qdrant_data/
+.pytest_cache/
+*.db
+*.sqlite3
+dist/
+build/
+*.egg-info/
+eval_results*.json
