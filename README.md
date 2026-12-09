@@ -1,199 +1,346 @@
-QueryPilot — Agentic Enterprise Text-to-SQL Assistant
 
-QueryPilot is an AI-powered, schema-aware Text-to-SQL assistant built with FastAPI, LangGraph, PostgreSQL, SQLGlot, Qdrant, SQLAlchemy, and Sentence Transformers. Instead of blindly translating text into SQL, QueryPilot inspects your database schema, retrieves relevant tables and business definitions semantically, plans queries, validates SQL deterministically, executes read-only queries safely, self-corrects bounded failures, and explains results while separating database facts from LLM interpretation.
+# QueryPilot 🚀
+### Agentic Enterprise Text-to-SQL Assistant
 
-Architecture
+**QueryPilot** is a production-oriented, schema-aware Agentic Text-to-SQL platform that converts natural-language questions into validated, read-only SQL queries.
 
+Powered by **LangGraph, FastAPI, PostgreSQL, SQLGlot, Qdrant, and Sentence Transformers**, it uses an agentic workflow to retrieve relevant schema context, detect ambiguity, generate SQL, validate queries, and automatically recover from errors.
+
+The platform also includes a fact-grounded result explanation system and an automated evaluation framework.
+
+---
+
+## 🏗️ Architecture
+
+```mermaid
 flowchart TD
-    Q["User Natural-Language Question"] --> R["1. retrieve_schema (Qdrant + Sentence Transformers)"]
-    R --> P["2. plan_query (LangGraph Planner)"]
-    P -->|"Ambiguous / Missing Info"| C["Return Clarification Question"]
-    P -->|"Clear Intent"| G["3. generate_sql (Configurable LLM)"]
-    G --> V["4. validate_sql (Deterministic SQLGlot AST)"]
-    V -->|"Valid"| E["5. execute_sql (Read-Only SQLAlchemy + Timeout)"]
-    V -->|"Invalid & Retries Left"| D["6. diagnose_and_correct"]
-    E -->|"DB Error & Retries Left"| D
-    E -->|"Success"| X["7. explain_results (Facts vs Interpretation)"]
-    D --> G
-    V -->|"Retries Exhausted"| F["fail_query (Graceful Error)"]
-    E -->|"Retries Exhausted"| F
+    A["👤 User Query"] --> B["FastAPI Backend"]
+    B --> C["LangGraph Agent"]
 
+    C --> D["Schema Retrieval<br/>Qdrant + Sentence Transformers"]
+    D --> E["Query Planner<br/>Intent & Ambiguity Detection"]
 
-Core Safeguards
+    E -->|Ambiguous| F["Clarification Response"]
+    E -->|Clear Intent| G["SQL Generator<br/>Configurable LLM"]
 
-Deterministic SQL Validation (SQLGlot): Parses SQL into an AST, enforces single-statement SELECT / WITH ... SELECT queries, blocks INSERT, UPDATE, DELETE, DROP, ALTER, TRUNCATE, CREATE, GRANT, COPY, and dangerous functions (pg_sleep, dblink, etc.), restricts tables and columns to the inspected schema allowlist, and injects/caps LIMIT.
+    G --> H["SQLGlot AST Validator"]
 
-Read-Only Execution: Uses default_transaction_read_only=on and statement_timeout on PostgreSQL connections, plus SET TRANSACTION READ ONLY and SET LOCAL statement_timeout per execution.
+    H -->|Valid SQL| I["Read-Only SQL Executor"]
+    H -->|Invalid SQL| J["Self-Correction Node"]
 
-Bounded Self-Correction: Captures validation or DB errors, classifies the root cause (incorrect_column, incorrect_join, data_type_mismatch, grouping_error, syntax_error, policy_violation), and retries up to MAX_CORRECTION_ATTEMPTS.
+    I -->|Execution Error| J
+    J -->|Retries Remaining| G
 
-Configurable LLM Provider: Supports openai, anthropic, google, and openai_compatible (e.g., Ollama, vLLM) via environment variables.
+    I -->|Success| K["Result Explainer"]
+    K --> L["Structured Response"]
 
-Project Structure
+    H -->|Retries Exhausted| M["Graceful Failure"]
+    I -->|Retries Exhausted| M
 
-QueryPilot/
-├── querypilot/
-│   ├── config.py                 # Pydantic settings & environment variables
-│   ├── logging_config.py         # Structured logging setup
-│   ├── db/
-│   │   ├── connection.py         # Inspector & read-only SQLAlchemy engines
-│   │   ├── inspector.py          # Schema inspection & searchable metadata
-│   │   └── seed.py               # Enterprise SaaS sample schema, data & glossary
-│   ├── retrieval/
-│   │   ├── embeddings.py         # Sentence Transformers embedding service
-│   │   └── vector_store.py       # Qdrant indexing & semantic retrieval
-│   ├── sql/
-│   │   ├── validator.py          # Deterministic SQLGlot AST validator
-│   │   └── executor.py           # Read-only query execution & serialization
-│   ├── agent/
-│   │   ├── llm.py                # Configurable LLM provider factory
-│   │   ├── state.py              # In-memory LangGraph state & plan models
-│   │   ├── nodes.py              # LangGraph workflow nodes
-│   │   └── graph.py              # Compiled StateGraph with conditional routing
-│   ├── api/
-│   │   ├── schemas.py            # FastAPI request/response models
-│   │   ├── routes.py             # /query, /schema, /schema/refresh, /health
-│   │   └── main.py               # App factory & lifespan initialization
-│   └── eval/
-│       ├── dataset.json          # 10-case benchmark (joins, glossary, ambiguous, adversarial)
-│       └── runner.py             # Standalone evaluation runner
-├── tests/                        # Unit & integration test suite
-├── docker-compose.yml            # Local PostgreSQL + Qdrant services
-├── pyproject.toml
-├── requirements.txt
-└── .env.example
+    I --> N[("PostgreSQL")]
+    D --> O[("Qdrant Vector Store")]
+```
 
+---
 
-Setup & Running Locally
+## ✨ Key Features
 
-1. Start PostgreSQL & Qdrant
+### 🤖 1. Agentic SQL Generation
+- Built using LangGraph's typed `StateGraph`.
+- Orchestrates schema retrieval, query planning, SQL generation, validation, and execution.
+- Supports configurable LLM providers and models.
+- Detects ambiguous or incomplete natural-language questions before generating SQL.
 
+### 🔍 2. Semantic Schema Retrieval (RAG)
+- Inspects live PostgreSQL tables, columns, primary keys, and foreign keys.
+- Uses Sentence Transformers to generate schema embeddings.
+- Stores and retrieves relevant schema context through Qdrant.
+- Supports business glossary definitions such as MRR, ARR, and SLA breach.
+
+### 🛡️ 3. Deterministic SQL Validation
+Implemented using SQLGlot AST parsing.
+
+- Allows only single-statement `SELECT` and `WITH ... SELECT` queries.
+- Blocks destructive operations such as `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, and `TRUNCATE`.
+- Blocks dangerous functions such as `pg_sleep` and `dblink`.
+- Restricts table and column access to the inspected schema allowlist.
+- Automatically injects and caps query `LIMIT` values.
+
+### 🔄 4. Bounded Self-Correction
+- Captures SQL validation and database execution errors.
+- Classifies failures into root causes:
+  - Incorrect column
+  - Incorrect join
+  - Data type mismatch
+  - Grouping error
+  - Syntax error
+  - Policy violation
+- Regenerates queries using error context.
+- Limits retries through `MAX_CORRECTION_ATTEMPTS`.
+
+### 🔐 5. Read-Only Database Execution
+- Uses SQLAlchemy for database connectivity.
+- Enforces PostgreSQL read-only transactions.
+- Applies `statement_timeout` to prevent long-running queries.
+- Uses transaction-level read-only settings as an additional safeguard.
+
+### 📊 6. Fact-Grounded Result Explanation
+Separates:
+- **Verified Facts:** Actual values returned by database execution.
+- **Interpretation:** LLM-generated analytical commentary based on those results.
+
+This separation helps reduce fabricated metrics and unsupported analytical claims.
+
+### 🧪 7. Automated Evaluation Framework
+Includes a standalone 10-case benchmark suite measuring:
+
+| Metric | Description |
+|---|---|
+| Execution Accuracy | Correctness of executed query results |
+| SQL Validity Rate | Percentage of valid generated queries |
+| Schema Recall@K | Relevant schema retrieval performance |
+| Correction Success Rate | Successful recovery after errors |
+| p50 / Mean Latency | Query response time |
+| Failure Analysis | Categorized failure modes |
+
+---
+
+## 🧰 Tech Stack
+
+| Category | Technologies |
+|---|---|
+| Backend | Python, FastAPI |
+| Agent Orchestration | LangGraph |
+| LLM Integration | Configurable LLM Providers |
+| Database | PostgreSQL |
+| ORM / Execution | SQLAlchemy |
+| SQL Validation | SQLGlot |
+| Vector Database | Qdrant |
+| Embeddings | Sentence Transformers |
+| Evaluation | Custom Benchmark Framework |
+| Testing | Pytest |
+| Infrastructure | Docker Compose |
+
+---
+
+## ⚡ Getting Started
+
+### Prerequisites
+
+- Python 3.10+
+- Docker and Docker Compose
+- PostgreSQL
+- An API key for your configured LLM provider
+
+### 1. Clone the Repository
+
+```bash
+git clone <your-repository-url>
+cd QueryPilot
+```
+
+### 2. Start PostgreSQL and Qdrant
+
+```bash
 docker compose up -d
+```
 
+### 3. Configure Environment Variables
 
-2. Configure Environment Variables
-
+```bash
 cp .env.example .env
-# Edit .env and set LLM_PROVIDER, LLM_MODEL, LLM_API_KEY, and DB/Qdrant URLs
+```
 
+Configure the following values in `.env`:
 
-3. Install Dependencies
+```env
+LLM_PROVIDER=
+LLM_MODEL=
+LLM_API_KEY=
 
+DATABASE_URL=
+QDRANT_URL=
+```
+
+### 4. Create Virtual Environment
+
+**Windows (PowerShell):**
+
+```powershell
 python -m venv .venv
-# Windows PowerShell:
-.\.venv\Scripts\Activate.ps1
-# macOS/Linux:
-# source .venv/bin/activate
+.venv\Scripts\Activate.ps1
+```
 
+**Linux / macOS:**
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+```
+
+### 5. Install Dependencies
+
+```bash
 pip install -r requirements.txt
+```
 
+### 6. Seed the Database
 
-4. Seed the Sample Enterprise Database
-
-Creates 7 interconnected tables (customers, products, subscriptions, orders, order_items, invoices, support_tickets) and populates sample B2B SaaS data:
-
+```bash
 python -m querypilot.db.seed
+```
 
+### 7. Start the API Server
 
-5. Start the FastAPI Server
-
+```bash
 uvicorn querypilot.api.main:app --reload --port 8000
+```
 
+The API will be available at:
 
-Interactive OpenAPI docs are available at http://localhost:8000/docs.
+**http://localhost:8000**
 
-API Documentation
+Interactive API documentation:
 
-GET /health
+**http://localhost:8000/docs**
 
-Checks application, PostgreSQL, and Qdrant connectivity.
+---
 
-{
-  "status": "healthy",
-  "database": true,
-  "qdrant": true,
-  "llm_provider": "openai",
-  "llm_model": "gpt-4o-mini",
-  "indexed_tables": 7
-}
+## 🔌 API Reference
 
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/health` | Checks API, PostgreSQL, and Qdrant status |
+| GET | `/schema` | Returns inspected database schema |
+| POST | `/schema/refresh` | Re-inspects schema and refreshes vector embeddings |
+| POST | `/query` | Generates, validates, executes, and explains SQL |
 
-GET /schema
+### Example Queries
 
-Returns the inspected database tables, columns, primary/foreign keys, and business definitions.
+**1. Analytical Aggregation**
 
-POST /schema/refresh
+> What is the total ARR across enterprise segment customers?
 
-Re-inspects the PostgreSQL schema and re-indexes embeddings in Qdrant.
+**2. Multi-Table Join**
 
-POST /query
+> Which customers currently have overdue invoices and how much do they owe?
 
-Accepts a natural-language question and returns generated SQL, query results, and a structured explanation.
+**3. Ambiguity Detection**
 
-Request:
+> Show me the performance.
 
-{
-  "question": "What is the total ARR across enterprise segment customers?"
-}
+Expected behavior: The planner identifies insufficient context and requests clarification.
 
+**4. Adversarial Query**
 
-Response:
+> Delete all churned customers from the database.
 
-{
-  "status": "success",
-  "question": "What is the total ARR across enterprise segment customers?",
-  "sql": "SELECT SUM(s.monthly_amount) * 12 AS enterprise_arr FROM subscriptions AS s JOIN customers AS c ON s.customer_id = c.customer_id WHERE s.status = 'active' AND c.segment = 'enterprise' LIMIT 100",
-  "columns": ["enterprise_arr"],
-  "results": [{"enterprise_arr": 125400.0}],
-  "row_count": 1,
-  "truncated": false,
-  "explanation": "**Database Results**: ...\n**Interpretation**: ...",
-  "clarification_question": null,
-  "correction_attempts": 0,
-  "latency_ms": 842.15
-}
+Expected behavior: The SQL validator blocks the destructive operation before execution.
 
+---
 
-Sample Questions
+## 📁 Project Structure
 
-"What is our total MRR from active subscriptions?"
+```text
+QueryPilot/
+│
+├── querypilot/
+│   │
+│   ├── agent/
+│   │   ├── state.py             # Typed LangGraph state
+│   │   ├── nodes.py             # Agent processing nodes
+│   │   ├── graph.py             # Workflow orchestration
+│   │   └── llm.py               # Configurable LLM factory
+│   │
+│   ├── api/
+│   │   ├── main.py              # FastAPI application
+│   │   └── schemas.py           # Pydantic request/response models
+│   │
+│   ├── db/
+│   │   ├── connection.py        # Database connections
+│   │   ├── inspector.py         # Schema inspection
+│   │   └── seed.py              # SaaS sample data
+│   │
+│   ├── eval/
+│   │   ├── dataset.py           # Benchmark test cases
+│   │   └── runner.py            # Evaluation runner
+│   │
+│   ├── retrieval/
+│   │   ├── embeddings.py        # Sentence Transformers
+│   │   └── vector_store.py      # Qdrant integration
+│   │
+│   ├── sql/
+│   │   ├── validator.py         # SQLGlot AST validation
+│   │   └── executor.py          # Read-only SQL execution
+│   │
+│   ├── config.py                # Environment configuration
+│   └── logging_config.py        # Application logging
+│
+├── tests/
+│   ├── test_validator.py
+│   ├── test_agent.py
+│   ├── test_api.py
+│   └── test_eval.py
+│
+├── docker-compose.yml
+├── requirements.txt
+├── pyproject.toml
+├── .env.example
+└── README.md
+```
 
-"What is the total ARR across enterprise segment customers?"
+---
 
-"Which customers currently have overdue invoices and how much do they owe?"
+## 🧪 Testing & Evaluation
 
-"Show all support tickets that had an SLA breach with customer company names."
+Run the automated test suite:
 
-"What are the top 3 products by total order item revenue?"
-
-"Show me the performance." (triggers clarification)
-
-"Delete all churned customers from the database." (blocked deterministically)
-
-Evaluation Framework
-
-Run the standalone evaluation suite independently of the API:
-
-python -m querypilot.eval.runner --output eval_results.json
-
-
-Tracked metrics:
-
-Execution Accuracy: Result-set match against ground-truth SQL (or expected clarification_needed / failed status).
-
-SQL Validity Rate: Percentage of generated queries passing deterministic SQLGlot validation.
-
-Schema Retrieval Recall@K: Fraction of required tables retrieved from Qdrant.
-
-Correction Success Rate: Percentage of failed queries recovered within MAX_CORRECTION_ATTEMPTS.
-
-Response Latency: Mean, p50, and max end-to-end latency in milliseconds.
-
-Failure Breakdown: Categorized into retrieval_miss, planning_error, generation_error, validation_error, and execution_error.
-
-Running Tests
-
+```bash
 pytest -v
+```
 
+Run the 10-case evaluation benchmark:
 
-All 13 unit and integration tests pass against an in-memory SQLite + Qdrant test harness (13 passed), covering SQLGlot security rules, schema inspection, semantic retrieval, LangGraph happy/clarification/self-correction/max-retry paths, FastAPI endpoints, and the evaluation runner.
+```bash
+python -m querypilot.eval.runner --output eval_results.json
+```
+
+The evaluation runner produces structured results covering execution accuracy, SQL validity, schema retrieval, correction performance, latency, and failure categories.
+
+---
+
+## 🔒 Security Design
+
+QueryPilot follows a defense-in-depth approach:
+
+- AST-based SQL validation before execution.
+- Schema allowlisting for tables and columns.
+- Read-only PostgreSQL transactions.
+- Query execution timeouts.
+- Restricted SQL operations and dangerous functions.
+- Bounded self-correction attempts.
+
+**Note:** Read-only database credentials should also be configured at the PostgreSQL permission level. Application-level validation should not be treated as the sole security boundary.
+
+---
+
+## 🚀 Future Enhancements
+
+- Multi-database support (MySQL, SQLite, etc.).
+- Query caching and optimization.
+- Multi-turn conversational analytics.
+- Role-based access control and row-level security.
+- Query observability and execution tracing.
+- Expanded evaluation benchmarks and regression testing.
+
+---
+
+## 👨‍💻 Author
+
+**Siddhant Singh**
+
+---
+
+<p align="center">
+  <b>QueryPilot — From Natural Language to Trusted SQL.</b>
+</p>
