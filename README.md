@@ -176,4 +176,5 @@ pytest -v
 ```
 All 13 unit and integration tests pass against an in-memory SQLite + Qdrant test harness (`13 passed`), covering SQLGlot security rules, schema inspection, semantic retrieval, LangGraph happy/clarification/self-correction/max-retry paths, FastAPI endpoints, and the evaluation runner.
 #   Q u e r y P i l o t - A g e n t i c - E n t e r p r i s e - T e x t - t o - S Q L  
+ #   Q u e r y P i l o t - A g e n t i c - E n t e r p r i s e - T e x t - t o - S Q L  
  
