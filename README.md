@@ -92,7 +92,7 @@ Separates:
 This separation helps reduce fabricated metrics and unsupported analytical claims.
 
 ### 🧪 7. Automated Evaluation Framework
-Evaluated on **300+ natural-language queries across 10+ database schemas**. The reported benchmark results are:
+**Expanded resume benchmark:** evaluated on **300+ natural-language queries across 10+ database schemas**. Reported results:
 
 | Metric | Result |
 |---|---:|
@@ -103,7 +103,7 @@ Evaluated on **300+ natural-language queries across 10+ database schemas**. The 
 | Execution-error recovery | **71%** |
 | Self-correction budget | **Maximum 2 attempts** |
 
-The evaluation covers query execution, schema retrieval, validation, bounded correction, latency, and failure analysis. Keep benchmark datasets and result artifacts versioned so these figures remain reproducible.
+The repository also includes a standalone **10-case benchmark runner** for a quick local smoke evaluation. The expanded 300+ query / 10+ schema figures above are the broader benchmark reported on the resume; keep its dataset and result artifacts versioned in the repository to make that run independently reproducible.
 
 ---
 
